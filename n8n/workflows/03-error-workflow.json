@@ -22,7 +22,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.LENDLOOP_ERROR_TARGET }}",
+        "url": "={{ $vars.LENDLOOP_ERROR_TARGET || $env.LENDLOOP_ERROR_TARGET }}",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json) }}",

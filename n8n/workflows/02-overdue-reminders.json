@@ -15,7 +15,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst secret = process.env.LENDLOOP_HMAC_SECRET || '';\nconst baseUrl = (process.env.LENDLOOP_CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst todayIso = new Date().toISOString().slice(0, 10);\nconst ts = String(Date.now());\nconst canonical = `GET:/api/overdue-loans:${todayIso}`;\nconst sig = 'sha256=' + crypto.createHmac('sha256', secret).update(`${ts}.${canonical}`).digest('hex');\n\nreturn [{ json: { baseUrl, todayIso, ts, sig } }];"
+        "jsCode": "const secret = $vars.LENDLOOP_HMAC_SECRET || (typeof process !== 'undefined' && process.env?.LENDLOOP_HMAC_SECRET) || '';\nconst baseUrl = ($vars.LENDLOOP_CONVEX_SITE_URL || (typeof process !== 'undefined' && process.env?.LENDLOOP_CONVEX_SITE_URL) || '').replace(/\\/$/, '');\nconst todayIso = new Date().toISOString().slice(0, 10);\nconst ts = String(Date.now());\nconst canonical = `GET:/api/overdue-loans:${todayIso}`;\n\nasync function computeHmacHex(keyStr, msgStr) {\n  if (typeof crypto !== 'undefined' && crypto.subtle) {\n    const enc = new TextEncoder();\n    const key = await crypto.subtle.importKey('raw', enc.encode(keyStr), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);\n    const buf = await crypto.subtle.sign('HMAC', key, enc.encode(msgStr));\n    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');\n  }\n  const nodeCrypto = require('crypto');\n  return nodeCrypto.createHmac('sha256', keyStr).update(msgStr).digest('hex');\n}\n\nconst sig = 'sha256=' + await computeHmacHex(secret, `${ts}.${canonical}`);\nreturn [{ json: { baseUrl, todayIso, ts, sig } }];"
       },
       "id": "code-sign-get",
       "name": "Sign Overdue Query",
@@ -58,7 +58,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.LENDLOOP_NOTIFICATION_TARGET }}",
+        "url": "={{ $vars.LENDLOOP_NOTIFICATION_TARGET || $env.LENDLOOP_NOTIFICATION_TARGET }}",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ channel: 'lendloop-overdue-reminders', recipient: $json.borrowerName, message: `[LendLoop Reminder] ${$json.toolName} was due back on ${$json.endDate}. Please coordinate return.` }) }}",
@@ -75,7 +75,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst secret = process.env.LENDLOOP_HMAC_SECRET || '';\nconst baseUrl = (process.env.LENDLOOP_CONVEX_SITE_URL || '').replace(/\\/$/, '');\nconst item = $('Split Overdue Loans').item.json;\nconst payload = JSON.stringify({\n  loanId: item.loanId,\n  todayIso: item.todayIso,\n  idempotencyKey: item.idempotencyKey,\n  message: `Reminder sent on ${item.todayIso}`\n});\nconst ts = String(Date.now());\nconst sig = 'sha256=' + crypto.createHmac('sha256', secret).update(`${ts}.${payload}`).digest('hex');\n\nreturn [{ json: { baseUrl, ts, sig, payload } }];"
+        "jsCode": "const secret = $vars.LENDLOOP_HMAC_SECRET || (typeof process !== 'undefined' && process.env?.LENDLOOP_HMAC_SECRET) || '';\nconst baseUrl = ($vars.LENDLOOP_CONVEX_SITE_URL || (typeof process !== 'undefined' && process.env?.LENDLOOP_CONVEX_SITE_URL) || '').replace(/\\/$/, '');\nconst item = $('Split Overdue Loans').item.json;\nconst payload = JSON.stringify({\n  loanId: item.loanId,\n  todayIso: item.todayIso,\n  idempotencyKey: item.idempotencyKey,\n  message: `Reminder sent on ${item.todayIso}`\n});\nconst ts = String(Date.now());\n\nasync function computeHmacHex(keyStr, msgStr) {\n  if (typeof crypto !== 'undefined' && crypto.subtle) {\n    const enc = new TextEncoder();\n    const key = await crypto.subtle.importKey('raw', enc.encode(keyStr), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);\n    const buf = await crypto.subtle.sign('HMAC', key, enc.encode(msgStr));\n    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');\n  }\n  const nodeCrypto = require('crypto');\n  return nodeCrypto.createHmac('sha256', keyStr).update(msgStr).digest('hex');\n}\n\nconst sig = 'sha256=' + await computeHmacHex(secret, `${ts}.${payload}`);\nreturn [{ json: { baseUrl, ts, sig, payload } }];"
       },
       "id": "code-sign-ack",
       "name": "Sign Reminder Ack",
