@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { SignInButton, SignedIn, SignedOut, UserButton } from "@clerk/nextjs";
+import { Show, SignInButton, UserButton } from "@clerk/nextjs";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { isConfigured } from "@/components/Providers";
@@ -61,19 +61,19 @@ export default function HomePage() {
         <div className="row">
           {isConfigured ? (
             <>
-              <SignedOut>
+              <Show when="signed-out">
                 <SignInButton mode="modal" forceRedirectUrl="/dashboard">
                   <button className="btn btn-primary" type="button">
                     Sign in to lend or borrow
                   </button>
                 </SignInButton>
-              </SignedOut>
-              <SignedIn>
+              </Show>
+              <Show when="signed-in">
                 <Link className="btn btn-primary" href="/dashboard">
                   Open Dashboard
                 </Link>
                 <UserButton />
-              </SignedIn>
+              </Show>
             </>
           ) : (
             <Link className="btn btn-primary" href="/dashboard">
