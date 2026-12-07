@@ -1,0 +1,113 @@
+{
+  "name": "LendLoop - 01 Request Notification",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-request-event",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wh-request-event",
+      "name": "Loan Event Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = process.env.LENDLOOP_HMAC_SECRET || '';\nconst headers = $input.first().json.headers || {};\nconst bodyObj = $input.first().json.body || {};\nconst rawBody = typeof bodyObj === 'string' ? bodyObj : JSON.stringify(bodyObj);\nconst ts = headers['x-lendloop-timestamp'] || headers['X-LendLoop-Timestamp'] || '';\nconst sig = (headers['x-lendloop-signature'] || headers['X-LendLoop-Signature'] || '').toLowerCase();\n\nlet valid = false;\nlet reason = 'ok';\nconst tsNum = Number(ts);\nif (!secret) {\n  reason = 'Missing LENDLOOP_HMAC_SECRET';\n} else if (!ts || !sig || !Number.isFinite(tsNum) || Math.abs(Date.now() - tsNum) > 300000) {\n  reason = 'Invalid or stale timestamp';\n} else {\n  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(`${ts}.${rawBody}`).digest('hex');\n  const a = Buffer.from(expected, 'utf8');\n  const b = Buffer.from(sig, 'utf8');\n  valid = a.length === b.length && crypto.timingSafeEqual(a, b);\n  if (!valid) reason = 'Signature mismatch';\n}\n\nreturn [{\n  json: {\n    valid,\n    reason,\n    event: bodyObj.event,\n    toolName: bodyObj.toolName,\n    status: bodyObj.status,\n    startDate: bodyObj.startDate,\n    endDate: bodyObj.endDate,\n    recipientName: bodyObj.recipientName,\n    actorName: bodyObj.actorName\n  }\n}];"
+      },
+      "id": "code-verify-hmac",
+      "name": "Verify HMAC Signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-valid-sig",
+      "name": "Signature Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"ok\": true }",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "resp-ok",
+      "name": "Respond 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [920, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: $json.reason }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "resp-401",
+      "name": "Respond 401 Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [920, 420]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LENDLOOP_NOTIFICATION_TARGET }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: 'lendloop-notifications', recipient: $json.recipientName, message: `[LendLoop] ${$json.event}: ${$json.toolName} (${$json.status}) for ${$json.startDate} to ${$json.endDate}` }) }}",
+        "options": {}
+      },
+      "id": "http-send-notif",
+      "name": "Send Minimal Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1160, 200],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    }
+  ],
+  "connections": {
+    "Loan Event Webhook": {
+      "main": [[{ "node": "Verify HMAC Signature", "type": "main", "index": 0 }]]
+    },
+    "Verify HMAC Signature": {
+      "main": [[{ "node": "Signature Valid?", "type": "main", "index": 0 }]]
+    },
+    "Signature Valid?": {
+      "main": [
+        [{ "node": "Respond 200 OK", "type": "main", "index": 0 }],
+        [{ "node": "Respond 401 Unauthorized", "type": "main", "index": 0 }]
+      ]
+    },
+    "Respond 200 OK": {
+      "main": [[{ "node": "Send Minimal Notification", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "LendLoop - 03 Error Handler"
+  },
+  "active": false
+}

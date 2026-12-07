@@ -1,0 +1,53 @@
+{
+  "name": "LendLoop - 03 Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "err-trigger",
+      "name": "On Workflow Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const err = $input.first().json || {};\nreturn [{\n  json: {\n    severity: 'error',\n    workflowName: err.workflow?.name || 'unknown',\n    executionId: err.execution?.id || 'unknown',\n    failedNode: err.execution?.lastNodeExecuted || 'unknown',\n    errorMessage: err.execution?.error?.message || 'Unhandled n8n workflow error',\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "code-format-err",
+      "name": "Format Failure Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LENDLOOP_ERROR_TARGET }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "http-alert-err",
+      "name": "Send Failure Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 300],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    }
+  ],
+  "connections": {
+    "On Workflow Error": {
+      "main": [[{ "node": "Format Failure Alert", "type": "main", "index": 0 }]]
+    },
+    "Format Failure Alert": {
+      "main": [[{ "node": "Send Failure Alert", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
